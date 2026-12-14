@@ -23,6 +23,12 @@ Verified in [`Proof.lean`](Proof.lean) with **0 errors, 0 warnings, 0 `sorry`**,
 | `JSP415.monoCoverNum_one` | `monoCoverNum 1 = 1` (non-vacuity check) |
 | `JSP415.prop_additive_bound` | `∀ n, (monoCoverNum n : ℝ) < Real.sqrt n + 20 ^ 4` (Proposition 3.4) |
 | `JSP415.gerencser_gyarfas_partition` | Every 2-edge-colored complete graph partitions into a red path and a blue path (Gerencsér–Gyárfás 1967) |
+| `JSP415.erdos_518_eventually` | Canonical threshold-free `Filter.atTop` statement of `erdos_518` |
+| `JSP415.erdos_518_exact_eventually` | `∀ᶠ n in Filter.atTop, monoCoverNum n = Nat.sqrt n` |
+| `JSP415.erdos_518_simpleGraph_eventually` | Canonical `SimpleGraph` `Filter.atTop` formulation |
+| `JSP415.erdos_gyarfas_linear_sqrt_all_n` | Unconditional all-`n` bound (`∀ n : ℕ`, no threshold): some color covers all vertices using at most `4 * √n` monochromatic paths |
+| `JSP415.monoCoverNum_le_four_sqrt` | `∀ n : ℕ, (monoCoverNum n : ℝ) ≤ 4 * Real.sqrt n` |
+| `JSP415.monoCoverNum_isTheta_sqrt` | `(fun n => (monoCoverNum n : ℝ)) =Θ[Filter.atTop] (fun n => Real.sqrt n)` |
 
 ## Repository Structure
 

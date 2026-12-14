@@ -387,4 +387,383 @@ theorem erdos_518_simpleGraph {V : Type*} [Fintype V] [DecidableEq V]
     · rw [SimpleGraph.Walk.mapLe, SimpleGraph.Walk.support_map]
       simpa using hw_sup
 
+/-! ## Canonical `Filter.atTop` theorems and unconditional all-`n` `O(√n)` / `Θ(√n)` bounds -/
+
+/-- Canonical threshold-free `Filter.atTop` statement of Erdős Problem #518. -/
+theorem erdos_518_eventually :
+    ∀ᶠ n in Filter.atTop, ∀ χ : EdgeColoring (Fin n),
+      ∃ (γ : Bool) (P : Finset (List (Fin n))),
+        (P.card : ℝ) ≤ Real.sqrt n ∧ IsMonoPathCover χ γ P := by
+  rw [Filter.eventually_atTop]
+  exact ⟨20 ^ 40 + 1, fun n hn χ => erdos_518 n (by omega) χ⟩
+
+/-- Exact value `monoCoverNum n = Nat.sqrt n` eventually as `n → ∞`. -/
+theorem erdos_518_exact_eventually :
+    ∀ᶠ n in Filter.atTop, monoCoverNum n = Nat.sqrt n := by
+  rw [Filter.eventually_atTop]
+  exact ⟨20 ^ 40 + 1, fun n hn => erdos_518_exact_cover_number n (by omega)⟩
+
+/-- Canonical `SimpleGraph` `Filter.atTop` formulation of Erdős Problem #518. -/
+theorem erdos_518_simpleGraph_eventually :
+    ∀ᶠ n in Filter.atTop, ∀ G : SimpleGraph (Fin n),
+      (∃ P : Finset (List (Fin n)), (P.card : ℝ) ≤ Real.sqrt n ∧
+        (∀ p ∈ P, ∃ (u v : Fin n) (w : G.Walk u v), w.IsPath ∧ w.support = p) ∧
+        ∀ x : Fin n, ∃ p ∈ P, x ∈ p) ∨
+      (∃ P : Finset (List (Fin n)), (P.card : ℝ) ≤ Real.sqrt n ∧
+        (∀ p ∈ P, ∃ (u v : Fin n) (w : Gᶜ.Walk u v), w.IsPath ∧ w.support = p) ∧
+        ∀ x : Fin n, ∃ p ∈ P, x ∈ p) := by
+  rw [Filter.eventually_atTop]
+  refine ⟨20 ^ 40 + 1, fun n hn G => ?_⟩
+  classical
+  simpa using erdos_518_simpleGraph (V := Fin n) (by simpa using (show 20 ^ 40 < n by omega)) G
+
+/-- Iterative bipartite Ramsey reduction for the unconditional all-`n` `4√n` bound. -/
+private lemma four_sqrt_step {n d : ℕ} (hd_pos : 1 ≤ d) (χ : EdgeColoring (Fin n)) :
+    ∀ (PR PB : Finset (List (Fin n))),
+      (∀ p ∈ PR, IsMonoPath χ false p) →
+      (∀ p ∈ PB, IsMonoPath χ true p) →
+      PR.biUnion List.toFinset ∪ PB.biUnion List.toFinset = Finset.univ →
+      PR.card * d + (Finset.univ \ PR.biUnion List.toFinset).card ≤ n + d →
+      PB.card * d + (Finset.univ \ PB.biUnion List.toFinset).card ≤ n + d →
+      ∃ (γ : Bool) (P : Finset (List (Fin n))),
+        P.card ≤ n / d + 3 * d ∧ IsMonoPathCover χ γ P := by
+  intro PR PB hPR hPB hcov hbudR hbudB
+  let CR := PR.biUnion List.toFinset
+  let CB := PB.biUnion List.toFinset
+  let UR := Finset.univ \ CB
+  let UB := Finset.univ \ CR
+  suffices h : ∀ m : ℕ, ∀ (PR PB : Finset (List (Fin n))),
+      (Finset.univ \ PB.biUnion List.toFinset).card + (Finset.univ \ PR.biUnion List.toFinset).card = m →
+      (∀ p ∈ PR, IsMonoPath χ false p) →
+      (∀ p ∈ PB, IsMonoPath χ true p) →
+      PR.biUnion List.toFinset ∪ PB.biUnion List.toFinset = Finset.univ →
+      PR.card * d + (Finset.univ \ PR.biUnion List.toFinset).card ≤ n + d →
+      PB.card * d + (Finset.univ \ PB.biUnion List.toFinset).card ≤ n + d →
+      ∃ (γ : Bool) (P : Finset (List (Fin n))),
+        P.card ≤ n / d + 3 * d ∧ IsMonoPathCover χ γ P by
+    exact h (UR.card + UB.card) PR PB rfl hPR hPB hcov hbudR hbudB
+  intro m
+  induction m using Nat.strong_induction_on with
+  | h m ih =>
+    intro PR PB hm hPR hPB hcov hbudR hbudB
+    let CR := PR.biUnion List.toFinset
+    let CB := PB.biUnion List.toFinset
+    let UR := Finset.univ \ CB
+    let UB := Finset.univ \ CR
+    have hdisj : Disjoint UR UB := by
+      rw [Finset.disjoint_left]
+      intro x hxR hxB
+      have h1 : x ∉ CB := (Finset.mem_sdiff.mp hxR).2
+      have h2 : x ∉ CR := (Finset.mem_sdiff.mp hxB).2
+      have hun : x ∈ CR ∪ CB := by rw [hcov]; exact Finset.mem_univ x
+      exact (Finset.mem_union.mp hun).elim h2 h1
+    by_cases hUR_small : UR.card < 3 * d
+    · -- Finish with blue singletons on UR
+      let PB' := PB ∪ UR.image (fun v => [v])
+      refine ⟨true, PB', ?_, ?_, ?_⟩
+      · have hcard_le : PB'.card ≤ PB.card + UR.card := by
+          calc PB'.card ≤ PB.card + (UR.image (fun v => [v])).card := Finset.card_union_le _ _
+            _ ≤ PB.card + UR.card := Nat.add_le_add_left Finset.card_image_le _
+        have hPB_le : PB.card ≤ n / d + 1 := by
+          have hbudB' : PB.card * d + UR.card ≤ n + d := hbudB
+          by_cases hp0 : PB.card = 0
+          · simp [hp0]
+          · have hq : (PB.card - 1) * d ≤ n := by
+              have : (PB.card - 1) * d + d = PB.card * d := by
+                rw [← Nat.succ_mul, Nat.succ_eq_add_one, Nat.sub_add_cancel (by omega : 1 ≤ PB.card)]
+              omega
+            have hle1 : PB.card - 1 ≤ n / d := (Nat.le_div_iff_mul_le hd_pos).mpr hq
+            omega
+        by_cases hUR_lt_d : UR.card < d
+        · have hbound : PB.card + UR.card ≤ n / d + 3 * d := by omega
+          omega
+        · have hbudB' : PB.card * d + UR.card ≤ n + d := hbudB
+          have hPB_le' : PB.card ≤ n / d := (Nat.le_div_iff_mul_le hd_pos).mpr (by omega)
+          omega
+      · intro p hp
+        rcases Finset.mem_union.mp hp with hp | hp
+        · exact hPB p hp
+        · rcases Finset.mem_image.mp hp with ⟨v, _, rfl⟩
+          exact isMonoPath_singleton χ true v
+      · intro v
+        by_cases hv : v ∈ CB
+        · rcases Finset.mem_biUnion.mp hv with ⟨p, hp, hvp⟩
+          exact ⟨p, Finset.mem_union_left _ hp, List.mem_toFinset.mp hvp⟩
+        · exact ⟨[v], Finset.mem_union_right _ (Finset.mem_image.mpr
+            ⟨v, Finset.mem_sdiff.mpr ⟨Finset.mem_univ v, hv⟩, rfl⟩), by simp⟩
+    · by_cases hUB_small : UB.card < 3 * d
+      · -- Finish with red singletons on UB
+        let PR' := PR ∪ UB.image (fun v => [v])
+        refine ⟨false, PR', ?_, ?_, ?_⟩
+        · have hcard_le : PR'.card ≤ PR.card + UB.card := by
+            calc PR'.card ≤ PR.card + (UB.image (fun v => [v])).card := Finset.card_union_le _ _
+              _ ≤ PR.card + UB.card := Nat.add_le_add_left Finset.card_image_le _
+          by_cases hUB_lt_d : UB.card < d
+          · have hPR_le : PR.card ≤ n / d + 1 := by
+              by_cases hp0 : PR.card = 0
+              · simp [hp0]
+              · have hq : (PR.card - 1) * d ≤ n := by
+                  have : (PR.card - 1) * d + d = PR.card * d := by
+                    rw [← Nat.succ_mul, Nat.succ_eq_add_one, Nat.sub_add_cancel (by omega : 1 ≤ PR.card)]
+                  omega
+                have hle1 : PR.card - 1 ≤ n / d := (Nat.le_div_iff_mul_le hd_pos).mpr hq
+                omega
+            omega
+          · have hbudR' : PR.card * d + UB.card ≤ n + d := hbudR
+            have hPR_le' : PR.card ≤ n / d := (Nat.le_div_iff_mul_le hd_pos).mpr (by omega)
+            omega
+        · intro p hp
+          rcases Finset.mem_union.mp hp with hp | hp
+          · exact hPR p hp
+          · rcases Finset.mem_image.mp hp with ⟨v, _, rfl⟩
+            exact isMonoPath_singleton χ false v
+        · intro v
+          by_cases hv : v ∈ CR
+          · rcases Finset.mem_biUnion.mp hv with ⟨p, hp, hvp⟩
+            exact ⟨p, Finset.mem_union_left _ hp, List.mem_toFinset.mp hvp⟩
+          · exact ⟨[v], Finset.mem_union_right _ (Finset.mem_image.mpr
+              ⟨v, Finset.mem_sdiff.mpr ⟨Finset.mem_univ v, hv⟩, rfl⟩), by simp⟩
+      · -- Both UR and UB have size ≥ 3 * d: apply bip_ramsey_even with N = 3 * d, a = d.
+        obtain ⟨A0, hA0_sub, hA0_card⟩ := Finset.exists_subset_card_eq (s := UR) (n := 3 * d) (by omega)
+        obtain ⟨B0, hB0_sub, hB0_card⟩ := Finset.exists_subset_card_eq (s := UB) (n := 3 * d) (by omega)
+        have hAB_disj : Disjoint A0 B0 := hdisj.mono hA0_sub hB0_sub
+        rcases bip_ramsey_even χ false A0 B0 hAB_disj (3 * d) d hA0_card hB0_card (by omega) with
+          ⟨R, hR_path, hR_sub, hR_alt, hR_len⟩ | ⟨Q, hQ_path, hQ_sub, hQ_len⟩
+        · -- R is a true (blue) alternating path of length ≥ 2d + 1, so |R ∩ A0| ≥ d.
+          have hR_true : IsMonoPath χ true R := by simpa using hR_path
+          have hdiff := (alt_chain_card_diff hAB_disj R hR_sub hR_alt).2
+          have hsum_len : (R.filter (· ∈ A0)).length + (R.filter (· ∈ B0)).length = R.length := by
+            have hall : ∀ x ∈ R, x ∈ A0 ∨ x ∈ B0 := fun x hx => Finset.mem_union.mp (hR_sub x hx)
+            have hind : ∀ l : List (Fin n), (∀ x ∈ l, x ∈ A0 ∨ x ∈ B0) →
+                (l.filter (· ∈ A0)).length + (l.filter (· ∈ B0)).length = l.length := by
+              intro l hl
+              induction l with
+              | nil => simp
+              | cons x xs ihxs =>
+                have hx := hl x (by simp)
+                have hxs := ihxs (fun y hy => hl y (List.mem_cons_of_mem x hy))
+                by_cases hxA : x ∈ A0
+                · have hxB : x ∉ B0 := Finset.disjoint_left.mp hAB_disj hxA
+                  simp [hxA, hxB]; omega
+                · have hxB : x ∈ B0 := hx.resolve_left hxA
+                  simp [hxA, hxB]; omega
+            exact hind R hall
+          have hRA_len : d ≤ (R.filter (· ∈ A0)).length := by omega
+          have hRA_card : d ≤ (R.toFinset ∩ A0).card := by
+            have hnodup : (R.filter (· ∈ A0)).Nodup := hR_true.2.1.filter _
+            have heq : (R.filter (· ∈ A0)).toFinset = R.toFinset ∩ A0 := by
+              ext x; simp
+            rw [← heq, List.toFinset_card_of_nodup hnodup]
+            exact hRA_len
+          let PB' := insert R PB
+          have hPB'_card : PB'.card ≤ PB.card + 1 := Finset.card_insert_le R PB
+          have hCB'_eq : PB'.biUnion List.toFinset = CB ∪ R.toFinset := by
+            rw [Finset.biUnion_insert, Finset.union_comm]
+          have hUR'_eq : Finset.univ \ PB'.biUnion List.toFinset = UR \ R.toFinset := by
+            ext x; simp [hCB'_eq, UR, CB]
+          have hUR'_card : (Finset.univ \ PB'.biUnion List.toFinset).card ≤ UR.card - d := by
+            rw [hUR'_eq]
+            have hsub_inter : R.toFinset ∩ A0 ⊆ UR ∩ R.toFinset := by
+              intro x hx
+              exact Finset.mem_inter.mpr ⟨hA0_sub (Finset.mem_inter.mp hx).2, (Finset.mem_inter.mp hx).1⟩
+            have hcard_inter : d ≤ (UR ∩ R.toFinset).card := hRA_card.trans (Finset.card_le_card hsub_inter)
+            have hsdiff := Finset.card_sdiff_add_card_inter UR R.toFinset
+            omega
+          have hcov' : PR.biUnion List.toFinset ∪ PB'.biUnion List.toFinset = Finset.univ := by
+            ext x
+            have hx := Finset.ext_iff.mp hcov x
+            simp only [hCB'_eq, Finset.mem_union, Finset.mem_univ, iff_true] at hx ⊢
+            tauto
+          have hbudB' : PB'.card * d + (Finset.univ \ PB'.biUnion List.toFinset).card ≤ n + d := by
+            have hmul : PB'.card * d ≤ PB.card * d + d := by
+              calc PB'.card * d ≤ (PB.card + 1) * d := Nat.mul_le_mul_right d hPB'_card
+                _ = PB.card * d + d := by ring
+            have hbudB0 : PB.card * d + UR.card ≤ n + d := hbudB
+            have hd_le_UR : d ≤ UR.card := by omega
+            omega
+          have hdec : (Finset.univ \ PB'.biUnion List.toFinset).card + UB.card < m := by
+            have hd_le_UR : d ≤ UR.card := by omega
+            have hm_eq : UR.card + UB.card = m := hm
+            omega
+          exact ih ((Finset.univ \ PB'.biUnion List.toFinset).card + UB.card) hdec
+            PR PB' rfl hPR
+            (fun p hp => by
+              rcases Finset.mem_insert.mp hp with rfl | hp
+              · exact hR_true
+              · exact hPB p hp)
+            hcov' hbudR hbudB'
+        · -- Q is a false (red) path of length ≥ 4d, so |Q ∩ B0| ≥ d.
+          have hQB_card : d ≤ (Q.toFinset ∩ B0).card := by
+            have hQ_card : 4 * d ≤ Q.toFinset.card := by
+              rw [List.toFinset_card_of_nodup hQ_path.2.1]; omega
+            have hQ_sub_union : Q.toFinset ⊆ A0 ∪ B0 := by
+              intro x hx; exact hQ_sub x (List.mem_toFinset.mp hx)
+            have hle : Q.toFinset.card ≤ (Q.toFinset ∩ A0).card + (Q.toFinset ∩ B0).card := by
+              have hu : Q.toFinset = (Q.toFinset ∩ A0) ∪ (Q.toFinset ∩ B0) := by
+                ext x; simp only [Finset.mem_union, Finset.mem_inter]
+                exact ⟨fun hx => by
+                  rcases Finset.mem_union.mp (hQ_sub_union hx) with hA | hB
+                  · exact Or.inl ⟨hx, hA⟩
+                  · exact Or.inr ⟨hx, hB⟩,
+                  fun h => h.elim (fun h => h.1) (fun h => h.1)⟩
+              conv_lhs => rw [hu]
+              exact Finset.card_union_le _ _
+            have hQA_le : (Q.toFinset ∩ A0).card ≤ 3 * d := by
+              calc (Q.toFinset ∩ A0).card ≤ A0.card := Finset.card_le_card Finset.inter_subset_right
+                _ = 3 * d := hA0_card
+            omega
+          let PR' := insert Q PR
+          have hPR'_card : PR'.card ≤ PR.card + 1 := Finset.card_insert_le Q PR
+          have hCR'_eq : PR'.biUnion List.toFinset = CR ∪ Q.toFinset := by
+            rw [Finset.biUnion_insert, Finset.union_comm]
+          have hUB'_eq : Finset.univ \ PR'.biUnion List.toFinset = UB \ Q.toFinset := by
+            ext x; simp [hCR'_eq, UB, CR]
+          have hUB'_card : (Finset.univ \ PR'.biUnion List.toFinset).card ≤ UB.card - d := by
+            rw [hUB'_eq]
+            have hsub_inter : Q.toFinset ∩ B0 ⊆ UB ∩ Q.toFinset := by
+              intro x hx
+              exact Finset.mem_inter.mpr ⟨hB0_sub (Finset.mem_inter.mp hx).2, (Finset.mem_inter.mp hx).1⟩
+            have hcard_inter : d ≤ (UB ∩ Q.toFinset).card := hQB_card.trans (Finset.card_le_card hsub_inter)
+            have hsdiff := Finset.card_sdiff_add_card_inter UB Q.toFinset
+            omega
+          have hcov' : PR'.biUnion List.toFinset ∪ PB.biUnion List.toFinset = Finset.univ := by
+            ext x
+            have hx := Finset.ext_iff.mp hcov x
+            simp only [hCR'_eq, Finset.mem_union, Finset.mem_univ, iff_true] at hx ⊢
+            tauto
+          have hbudR' : PR'.card * d + (Finset.univ \ PR'.biUnion List.toFinset).card ≤ n + d := by
+            have hmul : PR'.card * d ≤ PR.card * d + d := by
+              calc PR'.card * d ≤ (PR.card + 1) * d := Nat.mul_le_mul_right d hPR'_card
+                _ = PR.card * d + d := by ring
+            have hbudR0 : PR.card * d + UB.card ≤ n + d := hbudR
+            have hd_le_UB : d ≤ UB.card := by omega
+            omega
+          have hdec : UR.card + (Finset.univ \ PR'.biUnion List.toFinset).card < m := by
+            have hd_le_UB : d ≤ UB.card := by omega
+            have hm_eq : UR.card + UB.card = m := hm
+            omega
+          exact ih (UR.card + (Finset.univ \ PR'.biUnion List.toFinset).card) hdec
+            PR' PB rfl
+            (fun p hp => by
+              rcases Finset.mem_insert.mp hp with rfl | hp
+              · exact hQ_path
+              · exact hPR p hp)
+            hPB hcov' hbudR' hbudB
+
+/-- **Unconditional all-`n` multiplicative upper bound:** for every `n : ℕ` (no threshold!)
+and every 2-edge-coloring `χ` of `K_n`, some color covers all vertices using at most
+`4 * √n` monochromatic paths. -/
+theorem erdos_gyarfas_linear_sqrt_all_n (n : ℕ) (χ : EdgeColoring (Fin n)) :
+    ∃ (γ : Bool) (P : Finset (List (Fin n))),
+      (P.card : ℝ) ≤ 4 * Real.sqrt n ∧ IsMonoPathCover χ γ P := by
+  by_cases hn0 : n = 0
+  · subst hn0
+    exact ⟨true, ∅, by simp, fun _ h => (Finset.notMem_empty _ h).elim, fun v => Fin.elim0 v⟩
+  · let d := Nat.sqrt n
+    have hd_pos : 1 ≤ d := Nat.le_sqrt.mpr (by omega)
+    have hd_sq_le : d * d ≤ n := Nat.sqrt_le n
+    have hn_lt_succ : n < (d + 1) * (d + 1) := Nat.lt_succ_sqrt n
+    have hn_le_9d2 : n ≤ 9 * (d * d) := by nlinarith
+    obtain ⟨pR, pB, hR, hB, _, hcov⟩ := gerencser_gyarfas_partition χ Finset.univ
+    let PR : Finset (List (Fin n)) := if pR = [] then ∅ else {pR}
+    let PB : Finset (List (Fin n)) := if pB = [] then ∅ else {pB}
+    have hPR_valid : ∀ p ∈ PR, IsMonoPath χ false p := by
+      intro p hp
+      by_cases hnil : pR = []
+      · simp [PR, hnil] at hp
+      · simp only [PR, ite_eq_right hnil, Finset.mem_singleton] at hp
+        subst hp; exact ⟨hnil, hR⟩
+    have hPB_valid : ∀ p ∈ PB, IsMonoPath χ true p := by
+      intro p hp
+      by_cases hnil : pB = []
+      · simp [PB, hnil] at hp
+      · simp only [PB, ite_eq_right hnil, Finset.mem_singleton] at hp
+        subst hp; exact ⟨hnil, hB⟩
+    have hcov_un : PR.biUnion List.toFinset ∪ PB.biUnion List.toFinset = Finset.univ := by
+      ext v
+      simp only [Finset.mem_union, Finset.mem_univ, iff_true, Finset.mem_biUnion, List.mem_toFinset]
+      rcases (hcov v).mpr (Finset.mem_univ v) with hvR | hvB
+      · have hnil : pR ≠ [] := by intro h; simp [h] at hvR
+        exact Or.inl ⟨pR, by simp [PR, hnil], hvR⟩
+      · have hnil : pB ≠ [] := by intro h; simp [h] at hvB
+        exact Or.inr ⟨pB, by simp [PB, hnil], hvB⟩
+    have hPR_c1 : PR.card ≤ 1 := by by_cases h : pR = [] <;> simp [PR, h]
+    have hPB_c1 : PB.card ≤ 1 := by by_cases h : pB = [] <;> simp [PB, h]
+    have hbudR : PR.card * d + (Finset.univ \ PR.biUnion List.toFinset).card ≤ n + d := by
+      have h1 : (Finset.univ \ PR.biUnion List.toFinset).card ≤ n := by
+        simpa using Finset.card_le_univ (Finset.univ \ PR.biUnion List.toFinset)
+      have h2 : PR.card * d ≤ d := by simpa using Nat.mul_le_mul_right d hPR_c1
+      omega
+    have hbudB : PB.card * d + (Finset.univ \ PB.biUnion List.toFinset).card ≤ n + d := by
+      have h1 : (Finset.univ \ PB.biUnion List.toFinset).card ≤ n := by
+        simpa using Finset.card_le_univ (Finset.univ \ PB.biUnion List.toFinset)
+      have h2 : PB.card * d ≤ d := by simpa using Nat.mul_le_mul_right d hPB_c1
+      omega
+    obtain ⟨γ, P, hP_le, hP_cov⟩ := four_sqrt_step hd_pos χ PR PB hPR_valid hPB_valid hcov_un hbudR hbudB
+    refine ⟨γ, P, ?_, hP_cov⟩
+    have hnat : d * (n / d + 3 * d) ≤ n + 3 * (d * d) := by
+      have := Nat.mul_div_le n d
+      linarith
+    have hreal_d_pos : (0 : ℝ) < (d : ℝ) := by exact_mod_cast hd_pos
+    have hPR_le : (P.card : ℝ) ≤ ((n / d + 3 * d : ℕ) : ℝ) := by exact_mod_cast hP_le
+    have hsq_ineq : ((n : ℝ) + 3 * (d : ℝ) ^ 2) ^ 2 ≤ (4 * (d : ℝ) * Real.sqrt n) ^ 2 := by
+      have hsq_n : Real.sqrt n ^ 2 = (n : ℝ) := Real.sq_sqrt (by positivity)
+      have hlo : (d : ℝ) ^ 2 ≤ (n : ℝ) := by
+        have : ((d * d : ℕ) : ℝ) ≤ (n : ℝ) := by exact_mod_cast hd_sq_le
+        push_cast at this; linarith
+      have hhi : (n : ℝ) ≤ 9 * (d : ℝ) ^ 2 := by
+        have : (n : ℝ) ≤ ((9 * (d * d) : ℕ) : ℝ) := by exact_mod_cast hn_le_9d2
+        push_cast at this; linarith
+      have hprod : 0 ≤ ((n : ℝ) - (d : ℝ) ^ 2) * (9 * (d : ℝ) ^ 2 - (n : ℝ)) := by nlinarith
+      nlinarith
+    have hlin : (n : ℝ) + 3 * (d : ℝ) ^ 2 ≤ 4 * (d : ℝ) * Real.sqrt n := by
+      nlinarith [show 0 ≤ (n : ℝ) + 3 * (d : ℝ) ^ 2 by positivity,
+                 show 0 ≤ 4 * (d : ℝ) * Real.sqrt n by positivity]
+    have hmul_le : (d : ℝ) * (P.card : ℝ) ≤ 4 * (d : ℝ) * Real.sqrt n := by
+      have h1 : (d : ℝ) * ((n / d + 3 * d : ℕ) : ℝ) ≤ (n : ℝ) + 3 * (d : ℝ) ^ 2 := by
+        have hcast : ((d * (n / d + 3 * d) : ℕ) : ℝ) ≤ ((n + 3 * (d * d) : ℕ) : ℝ) := by exact_mod_cast hnat
+        have hring : ((d * (n / d + 3 * d) : ℕ) : ℝ) = (d : ℝ) * ((n / d + 3 * d : ℕ) : ℝ) := by push_cast; ring
+        have hring2 : ((n + 3 * (d * d) : ℕ) : ℝ) = (n : ℝ) + 3 * (d : ℝ) ^ 2 := by push_cast; ring
+        linarith
+      nlinarith
+    nlinarith
+
+/-- **Unconditional all-`n` bound on `monoCoverNum`:** `monoCoverNum n ≤ 4 * √n` for every `n : ℕ`. -/
+theorem monoCoverNum_le_four_sqrt (n : ℕ) : (monoCoverNum n : ℝ) ≤ 4 * Real.sqrt n := by
+  have hle : monoCoverNum n ≤ Nat.floor (4 * Real.sqrt n) := by
+    apply csSup_le (monoCoverNum_nonempty n)
+    rintro _ ⟨χ, rfl⟩
+    obtain ⟨γ, P, hcard, hcov⟩ := erdos_gyarfas_linear_sqrt_all_n n χ
+    have h1 : monoCoverNumOn χ ≤ P.card := monoCoverNumOn_le_of_cover hcov
+    have h2 : P.card ≤ Nat.floor (4 * Real.sqrt n) := Nat.le_floor hcard
+    exact h1.trans h2
+  have hreal : (monoCoverNum n : ℝ) ≤ (Nat.floor (4 * Real.sqrt n) : ℝ) := by exact_mod_cast hle
+  exact hreal.trans (Nat.floor_le (by positivity))
+
+/-- **Asymptotic tight order:** `monoCoverNum n = Θ(√n)` as `n → ∞`. -/
+theorem monoCoverNum_isTheta_sqrt :
+    (fun n : ℕ => (monoCoverNum n : ℝ)) =Θ[Filter.atTop] (fun n : ℕ => Real.sqrt n) := by
+  refine ⟨?_, ?_⟩
+  · refine Asymptotics.IsBigO.of_bound 4 ?_
+    rw [Filter.eventually_atTop]
+    refine ⟨0, fun n _ => ?_⟩
+    rw [Real.norm_of_nonneg (Nat.cast_nonneg _), Real.norm_of_nonneg (Real.sqrt_nonneg _)]
+    exact monoCoverNum_le_four_sqrt n
+  · refine Asymptotics.IsBigO.of_bound 2 ?_
+    rw [Filter.eventually_atTop]
+    refine ⟨1, fun n hn => ?_⟩
+    rw [Real.norm_of_nonneg (Real.sqrt_nonneg _), Real.norm_of_nonneg (Nat.cast_nonneg _)]
+    have hlo : (Nat.sqrt n : ℝ) ≤ (monoCoverNum n : ℝ) := by
+      exact_mod_cast erdos_gyarfas_lower_bound n hn
+    have hlt : Real.sqrt n < (Nat.sqrt n : ℝ) + 1 := by
+      have h1 : (n : ℝ) < ((Nat.sqrt n : ℝ) + 1) ^ 2 := by
+        have hnat := Nat.lt_succ_sqrt n
+        have hc : (n : ℝ) < ((Nat.sqrt n + 1) * (Nat.sqrt n + 1) : ℕ) := by exact_mod_cast hnat
+        have hr : (((Nat.sqrt n + 1) * (Nat.sqrt n + 1) : ℕ) : ℝ) = ((Nat.sqrt n : ℝ) + 1) ^ 2 := by
+          push_cast; ring
+        linarith
+      nlinarith [Real.sq_sqrt (Nat.cast_nonneg n), Real.sqrt_nonneg n]
+    have hd1 : (1 : ℝ) ≤ (Nat.sqrt n : ℝ) := by exact_mod_cast Nat.le_sqrt.mpr (by omega)
+    linarith
+
 end JSP415
